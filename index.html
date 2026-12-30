@@ -26,7 +26,8 @@ label{display:block;font-weight:600;margin:12px 0 4px}input,select,textarea{widt
 <nav><button data-v="dash">Dashboard</button><button data-v="form">Student update</button><button data-v="report">AI report</button></nav>
 </header>
 <main>
-<p class="demo">Demo with sample data. Entries stay in this browser only. Do not enter real student details.</p>
+<p class="demo" id="msg" role="alert"></p>
+<p class="demo">Demo with sample data. Updates are shared: anyone with this link can see them. Do not enter real names or details.</p>
 
 <section id="dash"><h1>Who needs a call today?</h1><p id="counts"></p><div id="list"></div>
 <button class="btn" id="reset">Reset sample data</button></section>
@@ -45,7 +46,7 @@ label{display:block;font-weight:600;margin:12px 0 4px}input,select,textarea{widt
 <div class="card"><label for="draft">2. Paste the reply here and check it</label><textarea id="draft" rows="9"></textarea></div></section>
 </main>
 <script>
-const KEY='mentortrack-demo', $=i=>document.getElementById(i);
+const $=i=>document.getElementById(i);
 const day=n=>Date.now()-n*864e5;
 const sample=()=>[
  {id:'S01',at:day(5),done:'Topic selected',block:'',proof:'x'},
@@ -53,10 +54,12 @@ const sample=()=>[
  {id:'S03',at:day(2),done:'Testing in progress',block:'',proof:'x'},
  {id:'S04',at:day(0),done:'Login page done',block:'',proof:'x'},
  {id:'S05',at:day(1),done:'Database connected',block:'',proof:'x'}];
-let data;
-try{data=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!Array.isArray(data))data=sample();
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}};
+let data=sample();
+async function load(){
+ try{const r=await fetch('/api/updates');if(!r.ok)throw 0;const saved=await r.json();
+  data=sample().map(s=>saved.find(x=>x.id===s.id)||s);$('msg').textContent=''}
+ catch(e){$('msg').textContent='Could not reach the server. The list may be out of date.'}
+ render()}
 const age=s=>Math.round((new Date().setHours(0,0,0,0)-new Date(s.at).setHours(0,0,0,0))/864e5);
 const status=s=>s.block||age(s)>=4?'Red':age(s)>=2||!s.proof?'Amber':'Green';
 const when=s=>age(s)===0?'Today':age(s)===1?'Yesterday':age(s)+' days ago';
@@ -75,12 +78,18 @@ function show(v){['dash','form','report'].forEach(i=>$(i).hidden=i!==v);
  document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 data.forEach(s=>$('id').append(el('option',s.id)));
-$('f').onsubmit=e=>{e.preventDefault();const s=data.find(x=>x.id===$('id').value);
- Object.assign(s,{at:Date.now(),done:$('done').value.trim(),next:$('next').value.trim(),block:$('block').value.trim(),proof:$('proof').value.trim()});
- save();render();e.target.reset();show('dash')};
-$('reset').onclick=()=>{data=sample();save();render()};
+$('f').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');btn.disabled=true;
+ const body=Object.fromEntries(['id','done','next','block','proof'].map(k=>[k,$(k).value]));
+ try{const r=await fetch('/api/updates',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw 0;
+  e.target.reset();await load();show('dash')}
+ catch(x){$('msg').textContent='Update not sent. Check your connection and try again.'}
+ btn.disabled=false};
+$('reset').onclick=async()=>{if(!confirm('Reset to sample data for everyone?'))return;
+ try{const r=await fetch('/api/updates',{method:'DELETE'});if(!r.ok)throw 0;await load()}
+ catch(e){$('msg').textContent='Reset failed. Try again.'}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').value);$('copy').textContent='Copied'}catch(e){$('prompt').select()}};
-render();show('dash');
+render();show('dash');load();
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.v!=='form')load()}));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>

@@ -6,5 +6,7 @@ MentorTrack: students send a short update, and the mentor sees who is Red, Amber
 - App: `index.html` (one file, no build step)
 - Plan: `MENTOR_PLAN.md`
 
-This is a demo with sample data. Entries stay in each browser. Do not enter real student details.
+- Backend: `api/updates.js` (Vercel Function), stored in a private Vercel Blob store
+
+This is a demo with sample data. There is no login: anyone with the link can read, change or reset updates. Use student codes only.
 The app does not call an LLM API yet: it prepares a prompt to copy into Claude.
