@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MentorTrack demo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f5f6fa;color:#111827}
+header{background:#1f3a8a;color:#fff;padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+nav button{background:none;color:#fff;border:0;border-radius:8px;min-height:44px;padding:0 14px;font:inherit;cursor:pointer}
+nav button[aria-current]{background:#fff;color:#1f3a8a;font-weight:600}
+main{max-width:900px;margin:auto;padding:16px}.demo{font-size:14px;color:#4b5563}
+.card{background:#fff;border-radius:12px;padding:16px;margin-bottom:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.tag{padding:5px 12px;border-radius:14px;font-weight:600}.Red{background:#fee2e2;color:#7f1d1d}.Amber{background:#fde68a;color:#713f12}.Green{background:#d1fae5;color:#064e3b}
+label{display:block;font-weight:600;margin:12px 0 4px}input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid #6b7280;border-radius:8px}
+.btn{margin-top:14px;min-height:46px;padding:0 20px;border:0;border-radius:8px;background:#1f3a8a;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<header><strong>MentorTrack</strong>
+<nav><button data-v="dash">Dashboard</button><button data-v="form">Student update</button><button data-v="report">AI report</button></nav>
+</header>
+<main>
+<p class="demo">Demo with sample data. Entries stay in this browser only. Do not enter real student details.</p>
+
+<section id="dash"><h1>Who needs a call today?</h1><p id="counts"></p><div id="list"></div>
+<button class="btn" id="reset">Reset sample data</button></section>
+
+<section id="form" hidden><h1>Today's update</h1><form class="card" id="f">
+<label for="id">Student code</label><select id="id"></select>
+<label for="done">Work done</label><textarea id="done" required maxlength="300"></textarea>
+<label for="next">Next step</label><textarea id="next" maxlength="300"></textarea>
+<label for="block">Blocker (leave empty if none)</label><textarea id="block" maxlength="300"></textarea>
+<label for="proof">Proof link</label><input id="proof" type="url" placeholder="https://">
+<button class="btn">Send update</button></form></section>
+
+<section id="report" hidden><h1>Placement report with AI</h1>
+<div class="card"><label for="prompt">1. Copy this prompt into Claude</label><textarea id="prompt" rows="11" readonly></textarea>
+<button class="btn" id="copy">Copy prompt</button></div>
+<div class="card"><label for="draft">2. Paste the reply here and check it</label><textarea id="draft" rows="9"></textarea></div></section>
+</main>
+<script>
+const KEY='mentortrack-demo', $=i=>document.getElementById(i);
+const day=n=>Date.now()-n*864e5;
+const sample=()=>[
+ {id:'S01',at:day(5),done:'Topic selected',block:'',proof:'x'},
+ {id:'S02',at:day(1),done:'Report draft',block:'',proof:''},
+ {id:'S03',at:day(2),done:'Testing in progress',block:'',proof:'x'},
+ {id:'S04',at:day(0),done:'Login page done',block:'',proof:'x'},
+ {id:'S05',at:day(1),done:'Database connected',block:'',proof:'x'}];
+let data;
+try{data=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!Array.isArray(data))data=sample();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}};
+const age=s=>Math.round((new Date().setHours(0,0,0,0)-new Date(s.at).setHours(0,0,0,0))/864e5);
+const status=s=>s.block||age(s)>=4?'Red':age(s)>=2||!s.proof?'Amber':'Green';
+const when=s=>age(s)===0?'Today':age(s)===1?'Yesterday':age(s)+' days ago';
+const note=s=>(s.block?'Blocker: '+s.block:s.done)+(s.proof?'':' (proof missing)');
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function render(){
+ const rank={Red:0,Amber:1,Green:2},sorted=[...data].sort((a,b)=>rank[status(a)]-rank[status(b)]);
+ $('counts').textContent=['Red','Amber','Green'].map(c=>c+': '+data.filter(s=>status(s)===c).length).join('  ·  ');
+ $('list').replaceChildren(...sorted.map(s=>{const c=el('div','','card'),r=el('div','','row');
+ r.append(el('strong',s.id),el('span',status(s),'tag '+status(s)));
+ c.append(r,el('p',when(s)+' · '+note(s)));return c}));
+ $('prompt').value='Write a short placement report.\nUse only the updates below. Do not guess.\nList who needs help first.\n\n'+
+ sorted.map(s=>[s.id,status(s),when(s),note(s)].join(' | ')).join('\n');
+}
+function show(v){['dash','form','report'].forEach(i=>$(i).hidden=i!==v);
+ document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+data.forEach(s=>$('id').append(el('option',s.id)));
+$('f').onsubmit=e=>{e.preventDefault();const s=data.find(x=>x.id===$('id').value);
+ Object.assign(s,{at:Date.now(),done:$('done').value.trim(),next:$('next').value.trim(),block:$('block').value.trim(),proof:$('proof').value.trim()});
+ save();render();e.target.reset();show('dash')};
+$('reset').onclick=()=>{data=sample();save();render()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').value);$('copy').textContent='Copied'}catch(e){$('prompt').select()}};
+render();show('dash');
+</script>
+</body>
+</html>
