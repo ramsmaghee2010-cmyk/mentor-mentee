@@ -1,7 +1,6 @@
 // The agent: the model picks which records to read. It can save drafts, but it has no way to send anything.
 import { IDS, status, dateOf } from '../lib/rules.js';
 
-const MODEL = 'claude-opus-5-6';
 const MAX_STEPS = 12;
 
 const SYSTEM = `You help a college mentor follow up on student project updates.
@@ -14,13 +13,13 @@ const object = properties => ({ type: 'object', properties, required: Object.key
 const string = { type: 'string' };
 
 const TOOLS = {
-  list_students: { description: 'List every student code with the colour set by code.', input_schema: object({}) },
-  get_history: { description: "Read one student's updates, newest first, and the last approved mentor message.", input_schema: object({ id: string }) },
+  list_students: { description: 'List every student code with the colour set by code.', parameters: object({}) },
+  get_history: { description: "Read one student's updates, newest first, and the last approved mentor message.", parameters: object({ id: string }) },
   save_draft: {
     description: 'Save a follow-up message as a draft for the mentor to approve. reason says why the student needs attention; dates are the update dates (YYYY-MM-DD) that support it.',
-    input_schema: object({ id: string, reason: string, dates: { type: 'array', items: string }, message: string }),
+    parameters: object({ id: string, reason: string, dates: { type: 'array', items: string }, message: string }),
   },
-  save_report: { description: 'Save the weekly placement report as a draft.', input_schema: object({ text: string }) },
+  save_report: { description: 'Save the weekly placement report as a draft.', parameters: object({ text: string }) },
 };
 
 const GOALS = {
@@ -37,7 +36,7 @@ const GOALS = {
 const records = s => [s, ...(s.history ?? [])].map(u =>
   ({ date: dateOf(u.at), done: u.done, next: u.next, blocker: u.block, has_proof: Boolean(u.proof) }));
 
-export async function runAgent(client, goal, students, messages) {
+export async function runAgent(llm, goal, students, messages) {
   const result = { drafts: {}, report: null };
   const find = id => {
     const s = students.find(x => x.id === id);
@@ -62,36 +61,35 @@ export async function runAgent(client, goal, students, messages) {
   };
 
   const { tools, prompt } = GOALS[goal];
-  const chat = [{ role: 'user', content: `Today is ${dateOf(Date.now())}. ${prompt}` }];
+  const definitions = tools.map(name => ({ type: 'function', function: { name, ...TOOLS[name] } }));
+  const chat = [
+    { role: 'system', content: SYSTEM },
+    { role: 'user', content: `Today is ${dateOf(Date.now())}. ${prompt}` },
+  ];
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const response = await client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 16000,
-      system: SYSTEM,
-      tools: tools.map(name => ({ name, ...TOOLS[name] })),
-      messages: chat,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default', // another model answers if this one declines
-    });
-    // A refused or cut-off reply must not run any tool.
-    if (response.stop_reason === 'end_turn') {
+    const { message, finish_reason } = await llm.chat(chat, definitions);
+    // A blocked or cut-off reply must not run any tool.
+    if (finish_reason === 'length' || finish_reason === 'content_filter') throw new Error(`The agent stopped: ${finish_reason}`);
+    if (!message.tool_calls?.length) {
+      // Some free models answer in text without using the tools. That is a failure, not an empty list.
       if (goal === 'report' && !result.report) throw new Error('The agent did not save a report.');
+      if (goal === 'run' && !Object.keys(result.drafts).length && students.some(s => status(s) !== 'Green'))
+        throw new Error('The agent saved no drafts.');
       return result;
     }
-    if (response.stop_reason !== 'tool_use') throw new Error(`The agent stopped: ${response.stop_reason}`);
-    chat.push({ role: 'assistant', content: response.content });
-    chat.push({
-      role: 'user',
-      content: response.content.filter(b => b.type === 'tool_use').map(call => {
-        try {
-          if (!tools.includes(call.name)) throw new Error('Unknown tool.');
-          return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(run[call.name](call.input)) };
-        } catch (e) {
-          return { type: 'tool_result', tool_use_id: call.id, content: e.message, is_error: true };
-        }
-      }),
-    });
+    chat.push(message); // sent back unchanged: Gemini needs its extra fields
+    for (const call of message.tool_calls) {
+      let content;
+      try {
+        const { name, arguments: args } = call.function;
+        if (!tools.includes(name)) throw new Error('Unknown tool.');
+        content = JSON.stringify(run[name](JSON.parse(args || '{}')));
+      } catch (e) {
+        content = JSON.stringify({ error: e.message });
+      }
+      chat.push({ role: 'tool', tool_call_id: call.id, content });
+    }
   }
   throw new Error('The agent took too many steps.');
 }

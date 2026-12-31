@@ -1,10 +1,10 @@
 // GET: mentor sees drafts and report; everyone else sees only approved messages.
 // POST (mentor only): run | report | approve | reject | approveReport
-import Anthropic from '@anthropic-ai/sdk';
 import { status, dateOf } from '../lib/rules.js';
 import { write } from './_store.js';
 import { json, students, state, isMentor, STATE } from './_shared.js';
 import { runAgent } from './_agent.js';
+import { providers } from './_llm.js';
 
 const RUNS_PER_DAY = 10; // cost limit
 
@@ -34,7 +34,8 @@ export async function POST(request) {
     if (!s.report || !text) return json({ error: 'No report to approve' }, 404);
     s.report = { text, status: 'Approved' };
   } else if (b?.action === 'run' || b?.action === 'report') {
-    if (!process.env.ANTHROPIC_API_KEY) return json({ error: 'ANTHROPIC_API_KEY is not set in Vercel' }, 503);
+    const llms = providers();
+    if (!llms.length) return json({ error: 'No API key is set in Vercel. Add GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY.' }, 503);
     const today = dateOf(Date.now());
     s.runs = s.runs.filter(d => d === today);
     if (s.runs.length >= RUNS_PER_DAY) return json({ error: 'Daily run limit reached' }, 429);
@@ -42,12 +43,15 @@ export async function POST(request) {
     await write(STATE, s); // count the run even if it fails
     const list = await students();
     let result;
-    try {
-      result = await runAgent(new Anthropic(), b.action, list, s.messages);
-    } catch (e) {
-      console.error(e);
-      return json({ error: 'The agent could not finish. Colours and updates are still correct.' }, 502);
+    for (const llm of llms) { // if one fails, start again with the next
+      try {
+        result = await runAgent(llm, b.action, list, s.messages);
+        break;
+      } catch (e) {
+        console.error(llm.name, e.message);
+      }
     }
+    if (!result) return json({ error: 'The agent could not finish. Colours and updates are still correct.' }, 502);
     // Read again, so approvals made while the agent was working are kept.
     const now = await state();
     if (b.action === 'run') now.drafts = result.drafts;

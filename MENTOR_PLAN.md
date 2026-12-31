@@ -108,7 +108,7 @@ The app calls an LLM API from the server. The agent gets a goal and a few tools,
 | Server | Vercel Functions in `api/` | Same |
 | Data | Private Vercel Blob | Database with role-based access |
 | Login | Mentor passcode | Separate student and mentor logins |
-| Agent | Claude API with tool use (`claude-opus-5-6`) | Same |
+| Agent | Gemini, Groq or OpenRouter API with tool use | One provider whose data terms the college accepts |
 | API key | Vercel environment variable, never in the page or in GitHub | Same |
 
 ## 9. Phases
@@ -121,7 +121,7 @@ The app calls an LLM API from the server. The agent gets a goal and a few tools,
 - [x] Agent: who needs attention and why
 - [x] Draft messages with mentor approval
 - [x] Weekly report created in the app
-- [ ] API key and passcode added in Vercel, then redeploy
+- [ ] At least one API key and the passcode added in Vercel, then redeploy
 - [ ] Demo with 5 sample students, run with the real API (section 13)
 - [ ] Database and logins
 - [ ] Reminders
@@ -151,7 +151,7 @@ The agent was tested with a stand-in for the API. It has not run with the real o
 - Are the 8 pm deadline, 2 reminders and the day limits in section 5 right?
 - Are updates needed on weekends and holidays?
 - Is the weekly report content in section 6 right, and on which day should it be created?
-- Who pays for the API? A Claude subscription does not include API use.
+- Which provider, and do its free-tier data terms suit student updates?
 
 ## 13. Demo: 5 sample students
 
