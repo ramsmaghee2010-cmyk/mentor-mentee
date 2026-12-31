@@ -39,6 +39,12 @@ test('a cut-off reply, or an answer without tools, is an error', async () => {
   await assert.rejects(runAgent(fake(done), 'run', sample(), {}), /no drafts/);
 });
 
+test('a busy reply is tried once more', async t => {
+  const replies = [new Response('busy', { status: 503 }), Response.json({ choices: [done] })];
+  t.mock.method(globalThis, 'fetch', async () => replies.shift());
+  assert.deepEqual(await providers({ GEMINI_API_KEY: 'x' }, 0)[0].chat([], []), done);
+});
+
 test('only providers with a key are used', () => {
   assert.deepEqual(providers({ GROQ_API_KEY: 'x' }).map(p => p.name), ['Groq']);
 });

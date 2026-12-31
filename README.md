@@ -25,6 +25,8 @@ The app works with Gemini, Groq or OpenRouter. One key is enough. With more than
 3. Redeploy, because new variables only work in a new deployment.
 4. Open the app, enter the passcode and press **Run agent**.
 
+If Gemini is busy, the app tries once more, then uses `gemini-3.5-flash-lite` (change with `GEMINI_BACKUP_MODEL`).
+
 The agent can run 10 times a day. Free tiers have their own limits, and some may keep or train on what you send.
 
 This is a demo with sample data. Anyone with the link can read updates and approved messages, and can post an update.
