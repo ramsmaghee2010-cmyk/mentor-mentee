@@ -19,77 +19,104 @@ main{max-width:900px;margin:auto;padding:16px}.demo{font-size:14px;color:#4b5563
 .tag{padding:5px 12px;border-radius:14px;font-weight:600}.Red{background:#fee2e2;color:#7f1d1d}.Amber{background:#fde68a;color:#713f12}.Green{background:#d1fae5;color:#064e3b}
 label{display:block;font-weight:600;margin:12px 0 4px}input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid #6b7280;border-radius:8px}
 .btn{margin-top:14px;min-height:46px;padding:0 20px;border:0;border-radius:8px;background:#1f3a8a;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.plain{background:#fff;color:#1f3a8a;border:2px solid #1f3a8a;margin-left:8px}.btn:disabled{opacity:.6}
 </style>
 </head>
 <body>
 <header><strong>MentorTrack</strong>
-<nav><button data-v="dash">Dashboard</button><button data-v="form">Student update</button><button data-v="report">AI report</button></nav>
+<nav><button data-v="dash">Dashboard</button><button data-v="form">Student update</button><button data-v="report">Weekly report</button></nav>
 </header>
 <main>
 <p class="demo" id="msg" role="alert"></p>
 <p class="demo">Demo with sample data. Updates are shared: anyone with this link can see them. Do not enter real names or details.</p>
 
-<section id="dash"><h1>Who needs a call today?</h1><p id="counts"></p><div id="list"></div>
-<button class="btn" id="reset">Reset sample data</button></section>
+<section id="dash"><h1>Who needs attention today?</h1>
+<form class="card" id="login"><label for="pass">Mentor passcode</label><input id="pass" type="password" autocomplete="current-password" required>
+<button class="btn">Unlock</button></form>
+<p id="counts"></p><button class="btn mentor" id="run" hidden>Run agent</button><div id="list"></div>
+<button class="btn plain mentor" id="reset" hidden>Reset sample data</button></section>
 
 <section id="form" hidden><h1>Today's update</h1><form class="card" id="f">
 <label for="id">Student code</label><select id="id"></select>
+<p id="note" hidden></p>
 <label for="done">Work done</label><textarea id="done" required maxlength="300"></textarea>
 <label for="next">Next step</label><textarea id="next" maxlength="300"></textarea>
 <label for="block">Blocker (leave empty if none)</label><textarea id="block" maxlength="300"></textarea>
 <label for="proof">Proof link</label><input id="proof" type="url" placeholder="https://">
 <button class="btn">Send update</button></form></section>
 
-<section id="report" hidden><h1>Placement report with AI</h1>
-<div class="card"><label for="prompt">1. Copy this prompt into Claude</label><textarea id="prompt" rows="11" readonly></textarea>
-<button class="btn" id="copy">Copy prompt</button></div>
-<div class="card"><label for="draft">2. Paste the reply here and check it</label><textarea id="draft" rows="9"></textarea></div></section>
+<section id="report" hidden><h1>Weekly placement report</h1>
+<div class="card"><p id="locked">Unlock with the mentor passcode on the Dashboard.</p>
+<button class="btn mentor" id="make" hidden>Create weekly report</button>
+<label class="mentor" for="draft" hidden>Check and edit before sharing</label><textarea class="mentor" id="draft" rows="14" hidden></textarea>
+<p id="rstate"></p><button class="btn mentor" id="ok" hidden>Approve report</button></div></section>
 </main>
-<script>
+<script type="module">
+import { IDS, sample, age, status } from './lib/rules.js';
 const $=i=>document.getElementById(i);
-const day=n=>Date.now()-n*864e5;
-const sample=()=>[
- {id:'S01',at:day(5),done:'Topic selected',block:'',proof:'x'},
- {id:'S02',at:day(1),done:'Report draft',block:'',proof:''},
- {id:'S03',at:day(2),done:'Testing in progress',block:'',proof:'x'},
- {id:'S04',at:day(0),done:'Login page done',block:'',proof:'x'},
- {id:'S05',at:day(1),done:'Database connected',block:'',proof:'x'}];
-let data=sample();
+let data=sample(), agent={drafts:{},messages:{},report:null}, pass=sessionStorage.getItem('pass')||'';
+const say=t=>{$('msg').textContent=t};
+async function api(path,method='GET',body){
+ const r=await fetch(path,{method,headers:{...(body&&{'content-type':'application/json'}),...(pass&&{'x-mentor-passcode':pass})},body:body&&JSON.stringify(body)});
+ const out=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(out.error||'Could not reach the server.');
+ return out}
 async function load(){
- try{const r=await fetch('/api/updates');if(!r.ok)throw 0;const saved=await r.json();
-  data=sample().map(s=>saved.find(x=>x.id===s.id)||s);$('msg').textContent=''}
- catch(e){$('msg').textContent='Could not reach the server. The list may be out of date.'}
+ try{data=await api('/api/updates');agent={...agent,...await api('/api/agent')};say('')}
+ catch(e){if(e.message==='Wrong passcode'){pass='';sessionStorage.removeItem('pass')}say(e.message)}
  render()}
-const age=s=>Math.round((new Date().setHours(0,0,0,0)-new Date(s.at).setHours(0,0,0,0))/864e5);
-const status=s=>s.block||age(s)>=4?'Red':age(s)>=2||!s.proof?'Amber':'Green';
-const when=s=>age(s)===0?'Today':age(s)===1?'Yesterday':age(s)+' days ago';
-const note=s=>(s.block?'Blocker: '+s.block:s.done)+(s.proof?'':' (proof missing)');
+// Disable the button while waiting, and show any error.
+async function act(button,label,work){
+ const old=button.textContent;button.disabled=true;button.textContent=label;say('');
+ try{await work()}catch(e){say(e.message);scrollTo(0,0)}
+ button.disabled=false;button.textContent=old}
+const send=async(body)=>{agent=await api('/api/agent','POST',body);render()};
+const when=u=>age(u)===0?'Today':age(u)===1?'Yesterday':age(u)+' days ago';
+const note=u=>(u.block?'Blocker: '+u.block:u.done)+(u.proof?'':' (proof missing)');
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
-function render(){
- const rank={Red:0,Amber:1,Green:2},sorted=[...data].sort((a,b)=>rank[status(a)]-rank[status(b)]);
- $('counts').textContent=['Red','Amber','Green'].map(c=>c+': '+data.filter(s=>status(s)===c).length).join('  ·  ');
- $('list').replaceChildren(...sorted.map(s=>{const c=el('div','','card'),r=el('div','','row');
+function card(s){
+ const c=el('div','','card'),r=el('div','','row'),h=el('details',''),d=pass&&agent.drafts[s.id];
  r.append(el('strong',s.id),el('span',status(s),'tag '+status(s)));
- c.append(r,el('p',when(s)+' · '+note(s)));return c}));
- $('prompt').value='Write a short placement report.\nUse only the updates below. Do not guess.\nList who needs help first.\n\n'+
- sorted.map(s=>[s.id,status(s),when(s),note(s)].join(' | ')).join('\n');
-}
+ h.append(el('summary','History'),...(s.history||[]).map(u=>el('p',when(u)+' · '+note(u))));
+ c.append(r,el('p',when(s)+' · '+note(s)),h);
+ if(!d)return c;
+ c.append(el('p','Agent: '+d.reason+' (updates: '+d.dates.join(', ')+')'),el('p',d.status+' message'));
+ const t=el('textarea','');t.value=d.message;t.rows=3;t.readOnly=d.status!=='Draft';t.setAttribute('aria-label','Message to '+s.id);c.append(t);
+ if(d.status==='Draft'){
+  const yes=el('button','Approve','btn'),no=el('button','Reject','btn plain');
+  yes.onclick=()=>act(yes,'Saving…',()=>send({action:'approve',id:s.id,text:t.value}));
+  no.onclick=()=>act(no,'Saving…',()=>send({action:'reject',id:s.id}));
+  c.append(yes,no)}
+ return c}
+function render(){
+ const rank={Red:0,Amber:1,Green:2},order=Object.keys(agent.drafts);
+ const at=s=>order.includes(s.id)?order.indexOf(s.id):order.length;
+ const sorted=[...data].sort((a,b)=>rank[status(a)]-rank[status(b)]||at(a)-at(b));
+ $('counts').textContent=['Red','Amber','Green'].map(c=>c+': '+data.filter(s=>status(s)===c).length).join('  ·  ');
+ $('list').replaceChildren(...sorted.map(card));
+ document.querySelectorAll('.mentor').forEach(e=>e.hidden=!pass);
+ $('login').hidden=!!pass;$('locked').hidden=!!pass;
+ const r=pass&&agent.report;
+ if(r&&$('draft').dataset.from!==r.text)$('draft').value=$('draft').dataset.from=r.text;
+ $('draft').hidden=!r;document.querySelector('label[for=draft]').hidden=!r;$('ok').hidden=!r||r.status==='Approved';
+ $('rstate').textContent=r?'Status: '+r.status:'';
+ showNote()}
+function showNote(){const m=agent.messages[$('id').value];$('note').hidden=!m;$('note').textContent=m?'Message from your mentor: '+m:''}
 function show(v){['dash','form','report'].forEach(i=>$(i).hidden=i!==v);
  document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
-data.forEach(s=>$('id').append(el('option',s.id)));
-$('f').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');btn.disabled=true;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{show(b.dataset.v);if(b.dataset.v!=='form')load()});
+IDS.forEach(id=>$('id').append(el('option',id)));
+$('id').onchange=showNote;
+$('login').onsubmit=e=>{e.preventDefault();pass=$('pass').value;sessionStorage.setItem('pass',pass);$('pass').value='';load()};
+$('run').onclick=()=>act($('run'),'Agent is working…',()=>send({action:'run'}));
+$('make').onclick=()=>act($('make'),'Writing report…',()=>send({action:'report'}));
+$('ok').onclick=()=>act($('ok'),'Saving…',()=>send({action:'approveReport',text:$('draft').value}));
+$('f').onsubmit=e=>{e.preventDefault();
  const body=Object.fromEntries(['id','done','next','block','proof'].map(k=>[k,$(k).value]));
- try{const r=await fetch('/api/updates',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw 0;
-  e.target.reset();await load();show('dash')}
- catch(x){$('msg').textContent='Update not sent. Check your connection and try again.'}
- btn.disabled=false};
-$('reset').onclick=async()=>{if(!confirm('Reset to sample data for everyone?'))return;
- try{const r=await fetch('/api/updates',{method:'DELETE'});if(!r.ok)throw 0;await load()}
- catch(e){$('msg').textContent='Reset failed. Try again.'}};
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').value);$('copy').textContent='Copied'}catch(e){$('prompt').select()}};
+ act(e.target.querySelector('button'),'Sending…',async()=>{await api('/api/updates','POST',body);e.target.reset();await load();show('dash')})};
+$('reset').onclick=()=>{if(!confirm('Reset to sample data for everyone?'))return;
+ act($('reset'),'Resetting…',async()=>{await api('/api/updates','DELETE');await load()})};
 render();show('dash');load();
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.v!=='form')load()}));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>

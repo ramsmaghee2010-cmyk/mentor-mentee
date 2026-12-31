@@ -45,15 +45,15 @@ An app where students send a short daily project update and their mentor sees wh
 
 ## 5. Status rules
 
-Fixed rules in code, no AI. The agent reads the colour but cannot change it. If more than one applies, the worst colour wins.
+Fixed rules in code (`lib/rules.js`), no AI. The agent reads the colour but cannot change it. Days are counted in India time.
 
 | Status | When |
 |---|---|
-| Red: No reply | No update after 2 reminders |
-| Red: Stuck | Update reports a blocker |
-| Amber: No proof | Update has no link or file |
-| Amber: No change | Same status for 4 days |
-| Green | Update sent with proof and no blocker |
+| Red | Update reports a blocker, or no update for 4 days or more |
+| Amber | Last update is 2 to 3 days old, or has no proof link |
+| Green | Updated today or yesterday, with proof and no blocker |
+
+The agent, not the colour rules, notices repeated updates. "No reply after 2 reminders" comes with the reminders.
 
 ## 6. Agent
 
@@ -102,29 +102,32 @@ The app calls an LLM API from the server. The agent gets a goal and a few tools,
 
 ## 8. Technology
 
-| Part | Choice |
-|---|---|
-| App | Next.js and TypeScript, installable on phones |
-| Data and login | PostgreSQL with role-based access (for example Supabase) |
-| Reminders | Scheduled job and push notification |
-| Agent | LLM API with tool use (for example Claude API), called from a Vercel Function |
-| API key | Vercel environment variable, never in the page or in GitHub |
-| Hosting | Vercel |
+| Part | Demo now | Before real students |
+|---|---|---|
+| App | One HTML page, installable | Same, or Next.js if it grows |
+| Server | Vercel Functions in `api/` | Same |
+| Data | Private Vercel Blob | Database with role-based access |
+| Login | Mentor passcode | Separate student and mentor logins |
+| Agent | Claude API with tool use (`claude-opus-5-6`) | Same |
+| API key | Vercel environment variable, never in the page or in GitHub | Same |
 
 ## 9. Phases
 
 - [x] Screen design
 - [x] Demo app with sample data and a shared backend
-- [ ] Colour rules in one shared file, with tests
-- [ ] Mentor passcode, so that only the mentor can run the agent and approve
-- [ ] Connect the LLM API and remove the copy-and-paste prompt
-- [ ] Agent: who needs attention and why
-- [ ] Draft messages with mentor approval
-- [ ] Weekly report created in the app
-- [ ] Demo with 5 sample students (section 13)
+- [x] Colour rules in one shared file, with tests
+- [x] Mentor passcode, so that only the mentor can run the agent and approve
+- [x] LLM API connection in code, with no copy and paste
+- [x] Agent: who needs attention and why
+- [x] Draft messages with mentor approval
+- [x] Weekly report created in the app
+- [ ] API key and passcode added in Vercel, then redeploy
+- [ ] Demo with 5 sample students, run with the real API (section 13)
 - [ ] Database and logins
 - [ ] Reminders
 - [ ] Trial with one mentor group
+
+The agent was tested with a stand-in for the API. It has not run with the real one yet.
 
 ## 10. Done when
 
@@ -145,11 +148,10 @@ The app calls an LLM API from the server. The agent gets a goal and a few tools,
 
 ## 12. To confirm
 
-- Are the 8 pm deadline, 2 reminders and 4-day limit right?
+- Are the 8 pm deadline, 2 reminders and the day limits in section 5 right?
 - Are updates needed on weekends and holidays?
 - Is the weekly report content in section 6 right, and on which day should it be created?
-- Which LLM API will be used, and who pays? A Claude subscription does not include API use.
-- The demo app's colour rules differ from section 5: it uses Red after 4 days without an update and Amber after 2. Which is correct?
+- Who pays for the API? A Claude subscription does not include API use.
 
 ## 13. Demo: 5 sample students
 
@@ -159,8 +161,8 @@ Made-up data only. Colours follow section 5.
 |---|---|---|---|
 | S01 | Regular updates with proof, no blocker | Green | Not on the attention list |
 | S02 | Update sent without a proof link | Amber | Draft asks for the link |
-| S03 | Same status for 4 days | Amber | Notes the repeated update, draft asks what is holding the work up |
+| S03 | Same update for 4 days, the last one 2 days ago | Amber | Notes the repeated update, draft asks what is holding the work up |
 | S04 | Reports a blocker | Red | Names the blocker, draft offers help or a call |
-| S05 | No update after 2 reminders | Red | Says the reason is unknown, draft asks the student to reply |
+| S05 | No update for 5 days | Red | Says the reason is unknown, draft asks the student to reply |
 
 **Demo steps:** open the dashboard, run the agent, read the reasons, edit and approve one message, see it on the student's screen, then create the weekly report.

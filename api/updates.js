@@ -1,19 +1,11 @@
-// GET: latest update for each student. POST: save one update. DELETE: back to sample data.
+// GET: latest update and history for each student. POST: save one update. DELETE: back to sample data (mentor only).
 // Each student has their own file, so two students sending at once do not overwrite each other.
-import { get, put, del } from '@vercel/blob';
-
-const IDS = ['S01', 'S02', 'S03', 'S04', 'S05'];
-const path = id => `updates/${id}.json`;
-const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-
-async function read(id) {
-  const r = await get(path(id), { access: 'private', useCache: false });
-  return r ? JSON.parse(await new Response(r.stream).text()) : null;
-}
+import { IDS } from '../lib/rules.js';
+import { write, remove } from './_store.js';
+import { json, updatePath, students, state, isMentor, STATE } from './_shared.js';
 
 export async function GET() {
-  const all = await Promise.all(IDS.map(read));
-  return json(all.filter(Boolean));
+  return json(await students());
 }
 
 export async function POST(request) {
@@ -21,12 +13,19 @@ export async function POST(request) {
   try { b = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
   const text = v => (typeof v === 'string' ? v.trim().slice(0, 300) : '');
   if (!IDS.includes(b?.id) || !text(b.done)) return json({ error: 'Student code and work done are required' }, 400);
-  const update = { id: b.id, at: Date.now(), done: text(b.done), next: text(b.next), block: text(b.block), proof: text(b.proof) };
-  await put(path(b.id), JSON.stringify(update), { access: 'private', allowOverwrite: true, contentType: 'application/json' });
+  const { history = [], id, ...previous } = (await students()).find(s => s.id === b.id);
+  const update = {
+    id, at: Date.now(), done: text(b.done), next: text(b.next), block: text(b.block), proof: text(b.proof),
+    history: [previous, ...history].slice(0, 10),
+  };
+  await write(updatePath(id), update);
   return json(update, 201);
 }
 
-export async function DELETE() {
-  await del(IDS.map(path));
+export async function DELETE(request) {
+  if (!isMentor(request)) return json({ error: 'Mentor passcode needed' }, 401);
+  await remove(IDS.map(updatePath));
+  const { runs } = await state();
+  await write(STATE, { runs });
   return json({ ok: true });
 }
