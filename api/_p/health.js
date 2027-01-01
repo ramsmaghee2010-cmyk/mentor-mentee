@@ -3,11 +3,23 @@ import { randomUUID } from 'node:crypto';
 import * as c from './core.js';
 import { providers } from '../_llm.js';
 
-const check = async fn => { try { return { ok: true, ...await fn() }; } catch (e) { console.error(e.message); return { ok: false, error: e.code ?? e.name }; } };
+// Each check has its own time limit, so one slow service cannot hide the others.
+const check = async (name, fn) => {
+  const started = Date.now();
+  let timer, out;
+  try {
+    const limit = new Promise((_, no) => { timer = setTimeout(() => no(new Error('timed out')), 20_000); });
+    out = { ok: true, ...await Promise.race([fn(), limit]) };
+  } catch (e) { out = { ok: false, error: e.code ?? e.message.slice(0, 80) }; }
+  clearTimeout(timer);
+  out.ms = Date.now() - started;
+  console.log('health', name, JSON.stringify(out));
+  return out;
+};
 
 export async function health({ files, ai }) {
-  return {
-    database: await check(async () => {
+  const [database, privateFileStorage, aiResult] = await Promise.all([
+    check('database', async () => {
       const { n } = await c.one(`select count(*)::int as n from information_schema.tables where table_schema = current_schema()`);
       // Write, read back, and remove one marked row.
       const mark = randomUUID();
@@ -16,9 +28,7 @@ export async function health({ files, ai }) {
       await c.q('delete from activity_logs where id = $1', [row.id]);
       return { tables: n };
     }),
-    setupCodeConfigured: (process.env.ADMIN_SETUP_CODE?.length ?? 0) > 0,
-    setupCodeLongEnough: (process.env.ADMIN_SETUP_CODE?.length ?? 0) >= 12,
-    privateFileStorage: await check(async () => {
+    check('storage', async () => {
       const path = `platform/health/${randomUUID()}`;
       await files.put(path, Buffer.from('%PDF-check'), 'application/pdf');
       const text = await new Response(await files.get(path)).text();
@@ -26,7 +36,7 @@ export async function health({ files, ai }) {
       c.need(text === '%PDF-check', 'File content differs.');
       return {};
     }),
-    ai: await check(async () => {
+    check('ai', async () => {
       const llms = ai?.llms ?? providers();
       c.need(llms.length, 'No key');
       for (const llm of llms) {
@@ -37,5 +47,7 @@ export async function health({ files, ai }) {
       }
       throw new Error('No provider answered');
     }),
-  };
+  ]);
+  const length = process.env.ADMIN_SETUP_CODE?.length ?? 0;
+  return { database, privateFileStorage, ai: aiResult, setupCodeConfigured: length > 0, setupCodeLongEnough: length >= 12 };
 }

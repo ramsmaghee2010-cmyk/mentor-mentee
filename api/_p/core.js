@@ -10,7 +10,7 @@ async function connect() {
   const url = process.env.DATABASE_URL || process.env.STORAGE_DATABASE_URL || process.env.POSTGRES_URL || process.env.STORAGE_POSTGRES_URL;
   if (!url) throw new Fail('The database is not set up yet. Add a Postgres database in Vercel.', 503);
   const { default: pg } = await import('pg');
-  const pool = new pg.Pool({ connectionString: url, max: 3 });
+  const pool = new pg.Pool({ connectionString: url, max: 3, connectionTimeoutMillis: 10_000 });
   return (driver = {
     query: (s, p) => pool.query(s, p).then(r => r.rows),
     async tx(fn) {
