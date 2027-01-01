@@ -6,7 +6,8 @@ let driver, ready;
 export const useDatabase = d => { driver = d; ready = null; };
 async function connect() {
   if (driver) return driver;
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  // The Neon integration on this project adds its variables with a STORAGE_ prefix.
+  const url = process.env.DATABASE_URL || process.env.STORAGE_DATABASE_URL || process.env.POSTGRES_URL || process.env.STORAGE_POSTGRES_URL;
   if (!url) throw new Fail('The database is not set up yet. Add a Postgres database in Vercel.', 503);
   const { default: pg } = await import('pg');
   const pool = new pg.Pool({ connectionString: url, max: 3 });
@@ -25,7 +26,11 @@ async function connect() {
 }
 export async function database() {
   const d = await connect();
-  ready ??= (async () => { for (const s of SCHEMA) await d.query(s); })().catch(e => { ready = null; throw e; });
+  // One transaction with a lock: two servers starting together cannot collide, and a failure leaves no half-made schema.
+  ready ??= d.tx(async run => {
+    await run(`select pg_advisory_xact_lock(hashtext('mentortrack.schema'))`);
+    for (const s of SCHEMA) await run(s);
+  }).catch(e => { ready = null; throw e; });
   await ready;
   return d;
 }

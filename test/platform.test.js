@@ -13,7 +13,7 @@ const llm = { name: 'fake', async chat(messages) {
   if (messages.at(-1).role !== 'tool') return { message: { role: 'assistant', tool_calls: [{ id: '1', type: 'function', function: { name: 'list_submissions', arguments: '{}' } }] } };
   return { message: { role: 'assistant', content: `S1 has submitted.` } };
 } };
-const handle = handler({ files: { put: async (p, d) => store.set(p, d), get: async p => store.get(p) }, ai: { llms: [llm] } });
+const handle = handler({ files: { put: async (p, d) => store.set(p, d), get: async p => store.get(p), remove: async p => store.delete(p) }, ai: { llms: [llm] } });
 
 function client() {
   let cookie = '';
@@ -33,8 +33,9 @@ function client() {
 }
 
 test('the whole workflow with three roles', async () => {
-  const db = await testDatabase();
-  c.useDatabase(db);
+  // With TEST_PG_URL the real driver is used against a real, empty PostgreSQL server.
+  const db = process.env.TEST_PG_URL ? null : await testDatabase();
+  if (db) c.useDatabase(db); else process.env.STORAGE_DATABASE_URL = process.env.TEST_PG_URL;
   process.env.ADMIN_SETUP_CODE = 'setup-code-for-tests';
   const head = client(), a = client(), b = client(), s1 = client(), s2 = client(), anon = client();
   const pw = 'password-123';
@@ -195,6 +196,15 @@ test('the whole workflow with three roles', async () => {
 
   // Requests from another website are refused. Running the migration again keeps the data.
   assert.equal((await head.send('', { method: 'POST', headers: { origin: 'https://evil.test', 'content-type': 'application/json' }, body: '{"action_":"me"}' })).status, 403);
-  for (const s of SCHEMA) await db.query(s);
+  for (const s of SCHEMA) await c.q(s);
   assert.equal((await head.api('students')).students.length, 2);
+
+  // The health check exists on Preview only and shows no values.
+  assert.equal((await anon.send('?health')).status, 401);
+  process.env.VERCEL_ENV = 'preview';
+  aiFails = false;
+  const h = await (await anon.send('?health')).json();
+  assert.deepEqual([h.database.ok, h.privateFileStorage.ok, h.setupCodeConfigured], [true, true, true]);
+  assert.ok(!JSON.stringify(h).includes('setup-code-for-tests'));
+  delete process.env.VERCEL_ENV;
 });

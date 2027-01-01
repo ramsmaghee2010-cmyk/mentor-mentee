@@ -5,6 +5,7 @@ import { publicActions, anyone, headActions } from './people.js';
 import { mentorActions, studentActions, sharedActions, canSee } from './work.js';
 import { dashboardActions, headReportActions, csv } from './reports.js';
 import { aiActions } from './ai.js';
+import { health } from './health.js';
 
 const table = {};
 const add = (roles, actions) => { for (const [name, fn] of Object.entries(actions)) table[name] = { roles, fn }; };
@@ -33,6 +34,9 @@ export function handler({ files, ai } = {}) {
       const origin = req.headers.get('origin');
       if (req.method !== 'GET') c.need(!origin || new URL(origin).host === (req.headers.get('host') ?? url.host), 'Not allowed.', 403);
       const user = await c.sessionUser(token);
+
+      // Deployment check for Preview only (Vercel protects previews with a login). It reports yes or no, never a value.
+      if (req.method === 'GET' && url.searchParams.has('health') && process.env.VERCEL_ENV === 'preview') return reply(await health({ files, ai }));
 
       if (req.method === 'GET') {
         c.need(user, 'Please sign in.', 401);

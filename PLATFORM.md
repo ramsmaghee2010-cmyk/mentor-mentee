@@ -25,7 +25,7 @@ Tables are created on the first request. The script only creates what is missing
 `npm install && npm test` runs the whole three-role workflow against an in-process Postgres.
 
 ## Not done or limited
-- Not yet run on real Neon, Vercel Blob or Gemini.
+- A Preview-only check at `/api/app?health` tests the database, private file storage and AI without showing any value.
 - Excel export is CSV; PDF is the browser's "Save as PDF". No real `.xlsx` or generated PDF files.
 - Questions are reordered with buttons, not drag-and-drop.
 - Notifications are in the app only, not by email. Deadline reminders appear when the student opens the dashboard.
