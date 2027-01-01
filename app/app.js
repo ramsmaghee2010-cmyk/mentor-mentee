@@ -369,7 +369,19 @@ const pages = {
     const { items } = await api('activity');
     return [html`<h1>Activity logs</h1>${table([['When', r => new Date(r.created_at).toLocaleString('en-IN')], ['Who', r => r.name ?? '—'], ['Action', r => r.action], ['Detail', r => JSON.stringify(r.detail)]], items, { filters: [['action', 'action']] })}`];
   },
-  async settings() { return [html`<h1>Settings</h1>${passwordForm()}`, bindPassword]; },
+  async settings() {
+    if (me.role !== 'HEAD') return [html`<h1>Settings</h1>${passwordForm()}`, bindPassword];
+    const demo = await api('demoStatus');
+    return [html`<h1>Settings</h1>${passwordForm()}<div class="card" id="demo"><h2>Demo data</h2>
+      ${demo.allowed ? html`<p>Loads a fictional college: 9 departments, 9 mentors and 45 students with sample work, all marked as demo. Running it again adds nothing twice and issues new demo passwords.</p>
+        <div class="actions"><button id="load">${demo.loaded ? 'Issue new demo passwords' : 'Load demo data'}</button></div>` : html`<p class="muted">${demo.reason}</p>`}<div id="loaded"></div></div>`, () => {
+      bindPassword();
+      onClick('#load', el => {
+        if (!confirm('Load demo data into this Preview database? Passwords are shown only once.')) return;
+        run(el, async () => showDemo(await api('loadDemo', { confirm: 'DEMO' })), 'Demo data is ready');
+      });
+    }];
+  },
   async ai(id) {
     const [{ items }, conv] = await Promise.all([api('conversations'), id ? api('conversation', { id }) : { messages: [] }]);
     const ideas = { STUDENT: ['What is pending for me?', "Explain my mentor's feedback.", 'Help me prepare my weekly progress report.'],
@@ -388,6 +400,15 @@ const pages = {
     }];
   },
 };
+
+// The passwords exist only in this answer: download them now, or issue new ones later.
+function showDemo({ counts, checks, logins }) {
+  const csv = [['Role', 'Name', 'Email', 'Password'], ...logins.map(l => [l.role, l.name, l.email, l.password])].map(r => r.map(v => `"${v}"`).join(',')).join('\r\n');
+  const link = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  $('#loaded').innerHTML = render(html`<p><a id="logins" href="${link}" download="mentortrack-demo-logins.csv">Download the ${logins.length} demo logins</a>. Keep the file private; it cannot be downloaded again after you leave this page.</p>
+    <h3>Records</h3><ul>${Object.entries(counts).map(([k, v]) => html`<li>${k.replaceAll('_', ' ')}: ${typeof v === 'object' ? Object.entries(v).map(([s, n]) => `${nice(s)} ${n}`).join(', ') : v}</li>`)}</ul>
+    <h3>Access checks</h3><p>${checks.mentorsChecked} mentors and ${checks.studentsChecked} students checked. ${checks.problems.length ? checks.problems.join(' ') : 'No one could see another person\'s records.'}</p>`);
+}
 
 const attentionTable = list => table([['Student', r => html`<a href="#student/${r.id}">${r.name}</a><br><span class="muted">${r.register_number}</span>`], ['Department', r => r.department], ['Year', r => r.year],
   ['Status', r => tag(r.level)], ['Why', r => r.reasons.join('; ') || '—'], ['Last submission', r => day(r.last)]], list, { filters: [['level', 'status'], ['department', 'department'], ['year', 'year']], none: 'No students to show.' });

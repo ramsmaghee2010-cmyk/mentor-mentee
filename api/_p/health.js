@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import * as c from './core.js';
 import { providers } from '../_llm.js';
 import { createHead } from './people.js';
+import { demoGuard } from './demo.js';
 
 // Each check has its own time limit, so one slow service cannot hide the others.
 const check = async (name, fn, seconds = 20) => {
@@ -61,5 +62,5 @@ export async function health({ files, ai }) {
     }),
   ]);
   const length = process.env.ADMIN_SETUP_CODE?.length ?? 0;
-  return { database, privateFileStorage, ai: aiResult, headSetup, setupCodeConfigured: length > 0, setupCodeAtLeast16: length >= 16 };
+  return { database, privateFileStorage, ai: aiResult, headSetup, previewHasOwnDatabase: demoGuard().allowed, setupCodeConfigured: length > 0, setupCodeAtLeast16: length >= 16 };
 }

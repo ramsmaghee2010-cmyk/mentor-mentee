@@ -170,3 +170,5 @@ Made-up data only. Colours follow section 5.
 ## 14. College platform (built on branch `platform-v2`)
 The demo above stays at `/`. The multi-user platform with three logins is at `/app`; see `PLATFORM.md`.
 It needs a Postgres database and `ADMIN_SETUP_CODE` in Vercel before it can go live.
+
+- Demo dataset for the Preview (9 departments, 9 mentors, 45 students), loaded from Placement Head → Settings. See PLATFORM.md.

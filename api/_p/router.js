@@ -6,6 +6,7 @@ import { mentorActions, studentActions, sharedActions, canSee } from './work.js'
 import { dashboardActions, headReportActions, csv } from './reports.js';
 import { aiActions } from './ai.js';
 import { health } from './health.js';
+import { demoActions } from './demo.js';
 
 const table = {};
 const add = (roles, actions) => { for (const [name, fn] of Object.entries(actions)) table[name] = { roles, fn }; };
@@ -13,7 +14,7 @@ const ALL = ['STUDENT', 'MENTOR', 'HEAD'];
 add(ALL, { ...anyone, ...sharedActions, ...dashboardActions, ...aiActions });
 add(['STUDENT'], studentActions);
 add(['MENTOR'], mentorActions);
-add(['HEAD'], { ...headActions, ...headReportActions });
+add(['HEAD'], { ...headActions, ...headReportActions, ...demoActions });
 
 const MAX_FILE = 4 * 1024 * 1024;
 // The file's first bytes must match its extension.
