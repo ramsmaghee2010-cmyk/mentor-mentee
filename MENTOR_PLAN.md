@@ -166,3 +166,7 @@ Made-up data only. Colours follow section 5.
 | S05 | No update for 5 days | Red | Says the reason is unknown, draft asks the student to reply |
 
 **Demo steps:** open the dashboard, run the agent, read the reasons, edit and approve one message, see it on the student's screen, then create the weekly report.
+
+## 14. College platform (built on branch `platform-v2`)
+The demo above stays at `/`. The multi-user platform with three logins is at `/app`; see `PLATFORM.md`.
+It needs a Postgres database and `ADMIN_SETUP_CODE` in Vercel before it can go live.
