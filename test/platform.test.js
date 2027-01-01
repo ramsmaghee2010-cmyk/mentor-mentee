@@ -44,6 +44,9 @@ test('the whole workflow with three roles', async () => {
   assert.equal((await anon.api('info')).needsSetup, true);
   const admin = { name: 'Head', email: 'head@c.edu', password: pw };
   await anon.api('setup', { ...admin, code: 'wrong' }, 403);
+  for (let i = 0; i < 4; i++) await anon.api('setup', { ...admin, code: 'wrong' }, 403);
+  await anon.api('setup', { ...admin, code: 'setup-code-for-tests' }, 429);
+  await c.q(`delete from login_failures where email = 'setup'`);
   await anon.api('setup', { ...admin, code: 'setup-code-for-tests' });
   await anon.api('setup', { ...admin, email: 'h2@c.edu', code: 'setup-code-for-tests' }, 409);
   await head.api('login', { ...admin, role: 'HEAD' });

@@ -27,7 +27,13 @@ export const publicActions = {
     };
   },
   async setup(b) {
-    need(c.sameSecret(process.env.ADMIN_SETUP_CODE, b.code), 'Wrong setup code.', 403);
+    // The same lockout as login, so the code cannot be guessed by trying many times.
+    const { n } = await one(`select count(*)::int as n from login_failures where email = 'setup' and at > now() - interval '15 minutes'`);
+    need(n < 5, 'Too many attempts. Try again in 15 minutes.', 429);
+    if (!c.sameSecret(process.env.ADMIN_SETUP_CODE, b.code)) {
+      await q(`insert into login_failures(email) values ('setup')`);
+      throw new c.Fail('Wrong setup code.', 403);
+    }
     const values = [text(b.name, 'Full name'), email(b.email), c.hashPassword(b.password)];
     return tx(async run => {
       await run('lock table users in exclusive mode');
