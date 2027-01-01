@@ -4,11 +4,11 @@ import * as c from './core.js';
 import { providers } from '../_llm.js';
 
 // Each check has its own time limit, so one slow service cannot hide the others.
-const check = async (name, fn) => {
+const check = async (name, fn, seconds = 20) => {
   const started = Date.now();
   let timer, out;
   try {
-    const limit = new Promise((_, no) => { timer = setTimeout(() => no(new Error('timed out')), 20_000); });
+    const limit = new Promise((_, no) => { timer = setTimeout(() => no(new Error('timed out')), seconds * 1000); });
     out = { ok: true, ...await Promise.race([fn(), limit]) };
   } catch (e) { out = { ok: false, error: e.code ?? e.message.slice(0, 80) }; }
   clearTimeout(timer);
@@ -46,7 +46,7 @@ export async function health({ files, ai }) {
         } catch (e) { console.error(llm.name, e.message); }
       }
       throw new Error('No provider answered');
-    }),
+    }, 55),
   ]);
   const length = process.env.ADMIN_SETUP_CODE?.length ?? 0;
   return { database, privateFileStorage, ai: aiResult, setupCodeConfigured: length > 0, setupCodeLongEnough: length >= 12 };

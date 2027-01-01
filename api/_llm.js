@@ -19,7 +19,7 @@ export const providers = (env = process.env, wait = 3000) => PROVIDERS.filter(p 
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${env[p.key]}` },
       body: JSON.stringify({ model: env[p.modelVar] || p.model, messages, tools }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(25_000),
     });
     let r = await send();
     if (r.status === 503) { // busy: wait a moment and try once more
