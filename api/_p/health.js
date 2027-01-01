@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import * as c from './core.js';
 import { providers } from '../_llm.js';
+import { createHead } from './people.js';
 
 // Each check has its own time limit, so one slow service cannot hide the others.
 const check = async (name, fn, seconds = 20) => {
@@ -18,7 +19,7 @@ const check = async (name, fn, seconds = 20) => {
 };
 
 export async function health({ files, ai }) {
-  const [database, privateFileStorage, aiResult] = await Promise.all([
+  const [database, privateFileStorage, aiResult, headSetup] = await Promise.all([
     check('database', async () => {
       const { n } = await c.one(`select count(*)::int as n from information_schema.tables where table_schema = current_schema()`);
       // Write, read back, and remove one marked row.
@@ -47,7 +48,18 @@ export async function health({ files, ai }) {
       }
       throw new Error('No provider answered');
     }, 55),
+    // First-time setup as a dry run: create the Head on the real database, then roll everything back.
+    check('headSetup', async () => {
+      const undo = new Error('undo');
+      let headExists;
+      await c.tx(async run => {
+        headExists = (await run(`select 1 from users where role = 'HEAD'`)).length > 0;
+        if (!headExists) await createHead(run, ['Health check', `${randomUUID()}@health.invalid`, c.hashPassword(randomUUID())]);
+        throw undo;
+      }).catch(e => { if (e !== undo) throw e; });
+      return { headExists };
+    }),
   ]);
   const length = process.env.ADMIN_SETUP_CODE?.length ?? 0;
-  return { database, privateFileStorage, ai: aiResult, setupCodeConfigured: length > 0, setupCodeLongEnough: length >= 12 };
+  return { database, privateFileStorage, ai: aiResult, headSetup, setupCodeConfigured: length > 0, setupCodeAtLeast16: length >= 16 };
 }

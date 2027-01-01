@@ -19,6 +19,13 @@ const unique = async (fn, message) => {
 };
 const taken = 'That email, register number or employee ID already has an account.';
 
+// The one and only Placement Head. Also used by the Preview health check, which undoes it.
+export async function createHead(run, values) {
+  await run('lock table users in exclusive mode');
+  need(!(await run(`select 1 from users where role = 'HEAD'`)).length, 'Setup is already done.', 409);
+  await run(`insert into users(role, name, email, password_hash) values ('HEAD',$1,$2,$3)`, values);
+}
+
 export const publicActions = {
   async info() {
     return {
@@ -35,12 +42,7 @@ export const publicActions = {
       throw new c.Fail('Wrong setup code.', 403);
     }
     const values = [text(b.name, 'Full name'), email(b.email), c.hashPassword(b.password)];
-    return tx(async run => {
-      await run('lock table users in exclusive mode');
-      need(!(await run(`select 1 from users where role = 'HEAD'`)).length, 'Setup is already done.', 409);
-      await run(`insert into users(role, name, email, password_hash) values ('HEAD',$1,$2,$3)`, values);
-      return { ok: true };
-    });
+    return tx(async run => { await createHead(run, values); return { ok: true }; });
   },
   async register(b) {
     const name = text(b.name, 'Full name'), mail = email(b.email), reg = regno(b.registerNumber);

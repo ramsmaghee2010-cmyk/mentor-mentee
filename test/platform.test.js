@@ -209,5 +209,11 @@ test('the whole workflow with three roles', async () => {
   const h = await (await anon.send('?health')).json();
   assert.deepEqual([h.database.ok, h.privateFileStorage.ok, h.setupCodeConfigured], [true, true, true]);
   assert.ok(!JSON.stringify(h).includes('setup-code-for-tests'));
+  assert.deepEqual([h.headSetup.ok, h.headSetup.headExists], [true, true]);
+  // With no Head yet, the dry run must leave no account behind.
+  await c.q(`update users set role = 'MENTOR' where role = 'HEAD'`);
+  const dry = await (await anon.send('?health')).json();
+  assert.deepEqual([dry.headSetup.ok, dry.headSetup.headExists], [true, false]);
+  assert.equal((await c.q(`select 1 from users where role = 'HEAD' or email like '%@health.invalid'`)).length, 0);
   delete process.env.VERCEL_ENV;
 });
